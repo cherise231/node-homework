@@ -93,11 +93,11 @@ exports.index = async (req, res) => {
   });
 
   //If no tasks are found, return a 404 error
-  if (tasks.length === 0) {
-    return res.status(404).json({
-      message: "No task found for user",
-    });
-  }
+  // if (tasks.length === 0) {
+  //   return res.status(404).json({
+  //     message: "No task found for user",
+  //   });
+  // }
 
   //Get total number of tasks for user
   const totalTasks = await prisma.task.count({
