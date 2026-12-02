@@ -15,6 +15,8 @@ const authMiddleware = require("./middleware/auth");
 
 const taskRouter = require("./routes/taskRoutes");
 
+const analyticsRoutes = require("./routes/analyticsRoutes");
+
 // initialize global.user_id = null
 global.user_id = null;
 
@@ -34,10 +36,11 @@ app.use("/api", timeRouter);
 //mount the user router at /api/users
 app.use("/api/users", userRoutes);
 
+app.use("/api/analytics", authMiddleware, analyticsRoutes);
+
 app.get("/", (req, res) => {
   res.send("Hello, World!");
 });
-
 
 app.get("/health", async (req, res) => {
   try {

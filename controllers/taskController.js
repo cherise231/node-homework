@@ -15,10 +15,17 @@ exports.create = async (req, res) => {
     data: {
       title: value.title,
       isCompleted: value.isCompleted,
+      priority: value.priority,
       userId: global.user_id,
     },
-    select: { title: true, isCompleted: true, id: true },
+    select: {
+      title: true,
+      isCompleted: true,
+      priority: true,
+      id: true,
+    },
   });
+
   // const result = await pool.query(
   //   `INSERT INTO tasks (title, is_completed, user_id)
   //    VALUES ($1, $2, $3)
@@ -36,20 +43,82 @@ exports.index = async (req, res) => {
   //    WHERE user_id = $1`,
   //   [global.user_id],
   // );
+
+  // parse pagination parameters
+  //parse page and limit from the url (default to page 1 and limit 10)
+  // const page = parseInt(req.query.page) || 1;
+  // const limit = parseInt(req.query.limit) || 10;
+  const page = req.query.page === undefined ? 1 : parseInt(req.query.page);
+  const limit = req.query.limit === undefined ? 10 : parseInt(req.query.limit);
+
+  if (page < 1 || limit < 1 || limit > 100) {
+    return res.status(400).json({
+      message: "Invalid pagination parameters.",
+    });
+  }
+
+  //calculate how many tasks to skip based on the current page
+  const skip = (page - 1) * limit;
+
+  //builds the where clause for the query based on the user_id and optional search query
+  const whereClause = { userId: global.user_id };
+
+  //If a search query is provided, add a filter to the where clause to only return tasks that contain the search term in the title (case-insensitive)
+  if (req.query.find) {
+    whereClause.title = {
+      contains: req.query.find,
+      mode: "insensitive",
+    };
+  }
+
+  //Get tasks with pagination and eager loading
   const tasks = await prisma.task.findMany({
-    where: {
-      userId: global.user_id, // only the tasks for this user!
+    where: whereClause,
+    select: {
+      id: true,
+      title: true,
+      isCompleted: true,
+      priority: true,
+      createdAt: true,
+      User: {
+        select: {
+          name: true,
+          email: true,
+        },
+      },
     },
-    select: { title: true, isCompleted: true, id: true },
+    skip: skip,
+    take: limit,
+    orderBy: { createdAt: "desc" },
   });
 
+  //If no tasks are found, return a 404 error
   if (tasks.length === 0) {
     return res.status(404).json({
       message: "No task found for user",
     });
   }
 
-  return res.status(200).json(tasks);
+  //Get total number of tasks for user
+  const totalTasks = await prisma.task.count({
+    where: whereClause,
+  });
+
+  // building the pagination info
+  const pagination = {
+    page: page,
+    limit: limit,
+    total: totalTasks,
+    pages: Math.ceil(totalTasks / limit),
+    hasNext: page * limit < totalTasks,
+    hasPrev: page > 1,
+  };
+
+  //returns the tasks and pagination info
+  return res.status(200).json({
+    tasks: tasks,
+    pagination: pagination,
+  });
 };
 
 exports.show = async (req, res) => {
@@ -72,7 +141,16 @@ exports.show = async (req, res) => {
       id: taskId,
       userId: global.user_id,
     },
-    select: { title: true, isCompleted: true, id: true },
+    select: {
+      title: true,
+      isCompleted: true,
+      id: true,
+      User: {
+        select: {
+          name: true,
+        },
+      },
+    },
   });
 
   if (!result) {
@@ -114,11 +192,10 @@ exports.update = async (req, res, next) => {
         id: taskId,
         userId: global.user_id,
       },
-      select: { title: true, isCompleted: true, id: true },
+      select: { title: true, isCompleted: true, id: true, priority: true },
     });
 
     return res.status(200).json(task);
-
   } catch (err) {
     if (err.code === "P2025") {
       return res.status(404).json({
@@ -128,22 +205,6 @@ exports.update = async (req, res, next) => {
       return next(err); // Pass other errors to the global error handler
     }
   }
-
-  // const result = await pool.query(
-  //   `UPDATE tasks
-  //    SET title = COALESCE($1, title),
-  //        is_completed = COALESCE($2, is_completed)
-  //    WHERE id = $3 AND user_id = $4
-  //    RETURNING id, title, is_completed`,
-  //   [value.title ?? null, value.isCompleted ?? null, taskId, global.user_id],
-  // );
-
-  // if (result.rows.length === 0) {
-  //   return res.status(404).json({
-  //     message: "No matching task exists.",
-  //   });
-  // }
-  // return res.status(200).json(result.rows[0]);
 };
 
 exports.deleteTask = async (req, res, next) => {
@@ -171,24 +232,61 @@ exports.deleteTask = async (req, res, next) => {
     });
 
     return res.status(200).json(task);
-
   } catch (err) {
     if (err.code === "P2025") {
       return res.status(404).json({
-        message: "No matching task exists.",
+        message: "The task was not found.",
       });
     } else {
       return next(err); // Pass other errors to the global error handler
     }
   }
+};
 
-  // if (result.rows.length === 0) {
-  //   return res.status(404).json({
-  //     message: "No matching task exists.",
-  //   });
-  // }
-  // return res.status(200).json(result.rows[0]);
-  
+// Bulk create with validation
+exports.bulkCreate = async (req, res, next) => {
+  const { tasks } = req.body;
+
+  // Validate the tasks array
+  if (!tasks || !Array.isArray(tasks) || tasks.length === 0) {
+    return res.status(400).json({
+      error: "Invalid request data. Expected an array of tasks.",
+    });
+  }
+
+  // Validate all tasks before insertion
+  const validTasks = [];
+  for (const task of tasks) {
+    const { error, value } = taskSchema.validate(task);
+    if (error) {
+      return res.status(400).json({
+        error: "Validation failed",
+        details: error.details,
+      });
+    }
+    validTasks.push({
+      title: value.title,
+      isCompleted: value.isCompleted || false,
+      priority: value.priority || "medium",
+      userId: global.user_id,
+    });
+  }
+
+  // Use createMany for batch insertion
+  try {
+    const result = await prisma.task.createMany({
+      data: validTasks,
+      skipDuplicates: false,
+    });
+
+    res.status(201).json({
+      message: "success!",
+      tasksCreated: result.count,
+      totalRequested: validTasks.length,
+    });
+  } catch (err) {
+    return next(err);
+  }
 };
 
 module.exports = {
@@ -197,4 +295,5 @@ module.exports = {
   show: exports.show,
   update: exports.update,
   deleteTask: exports.deleteTask,
+  bulkCreate: exports.bulkCreate,
 };
