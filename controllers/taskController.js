@@ -16,7 +16,7 @@ exports.create = async (req, res) => {
       title: value.title,
       isCompleted: value.isCompleted,
       priority: value.priority,
-      userId: global.user_id,
+      userId: req.user.id,
     },
     select: {
       title: true,
@@ -61,7 +61,7 @@ exports.index = async (req, res) => {
   const skip = (page - 1) * limit;
 
   //builds the where clause for the query based on the user_id and optional search query
-  const whereClause = { userId: global.user_id };
+  const whereClause = { userId: req.user.id };
 
   //If a search query is provided, add a filter to the where clause to only return tasks that contain the search term in the title (case-insensitive)
   if (req.query.find) {
@@ -139,7 +139,7 @@ exports.show = async (req, res) => {
   const result = await prisma.task.findUnique({
     where: {
       id: taskId,
-      userId: global.user_id,
+      userId: req.user.id,
     },
     select: {
       title: true,
@@ -190,7 +190,7 @@ exports.update = async (req, res, next) => {
       data: value,
       where: {
         id: taskId,
-        userId: global.user_id,
+        userId: req.user.id,
       },
       select: { title: true, isCompleted: true, id: true, priority: true },
     });
@@ -226,7 +226,7 @@ exports.deleteTask = async (req, res, next) => {
     const task = await prisma.task.delete({
       where: {
         id: taskId,
-        userId: global.user_id,
+        userId: req.user.id,
       },
       select: { title: true, isCompleted: true, id: true },
     });
@@ -268,7 +268,7 @@ exports.bulkCreate = async (req, res, next) => {
       title: value.title,
       isCompleted: value.isCompleted || false,
       priority: value.priority || "medium",
-      userId: global.user_id,
+      userId: req.user.id,
     });
   }
 

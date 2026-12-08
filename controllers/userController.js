@@ -6,6 +6,26 @@ const { userSchema } = require("../validation/userSchema");
 // const pool = require("../db/pg-pool");
 const prisma = require("../db/prisma");
 
+const { randomUUID } = require("crypto");
+const jwt = require("jsonwebtoken");
+
+const cookieFlags = (req) => {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production", // only when HTTPS is available
+    sameSite: "Strict",
+  };
+};
+
+const setJwtCookie = (req, res, user) => {
+  // Sign JWT
+  const payload = { id: user.id, csrfToken: randomUUID() };
+  const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "1h" }); // 1 hour expiration
+  // Set cookie.  Note that the cookie flags have to be different in production and in test.
+  res.cookie("jwt", token, { ...cookieFlags(req), maxAge: 3600000 }); // 1 hour expiration
+  return payload.csrfToken; // this is needed in the body returned by logon() or register()
+};
+
 async function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
   const derivedKey = await scrypt(password, salt, 64);
@@ -80,17 +100,20 @@ async function register(req, res, next) {
     });
 
     // Store the user ID globally for session management (not secure for production)
-    global.user_id = result.user.id;
+    // global.user_id = result.user.id;
+    const csrfToken = setJwtCookie(req, res, result.user);
 
     // Send response with status 201
-    res.status(201);
-    res.json({
-      user: result.user,
-      welcomeTasks: result.welcomeTasks,
-      transactionStatus: "success",
+    return res.status(201).json({
+      user: {
+        name: result.user.name,
+        email: result.user.email,
+      },
+      csrfToken,
+      // user: result.user,
+      // welcomeTasks: result.welcomeTasks,
+      // transactionStatus: "success",
     });
-    return;
-    
   } catch (err) {
     if (err.code === "P2002") {
       // send the appropriate error back -- the email was already registered
@@ -116,8 +139,7 @@ async function logon(req, res) {
       name: true,
       email: true,
       hashedPassword: true,
-
-    }
+    },
   });
 
   if (!user) {
@@ -135,20 +157,23 @@ async function logon(req, res) {
     });
   }
   //If the email and password match, set global.user id to that user
-  global.user_id = user.id;
+  // global.user_id = user.id;
+  const csrfToken = setJwtCookie(req, res, user);
 
   //return status 200
   return res.status(200).json({
     //return JSON wit the user's name and email
     name: user.name,
     email: user.email,
+    csrfToken,
   });
 }
 
 function logoff(req, res) {
   // logoff the current user
   //set global.user_id to null
-  global.user_id = null;
+  // global.user_id = null;
+  res.clearCookie("jwt", cookieFlags(req));
   //return status 200
   return res.status(200).json({
     message: "User logged off successfully.",
@@ -168,9 +193,9 @@ exports.show = async (req, res) => {
 
   // checks if the requested user ID matches the currently logged-in user
   //If they do not match, then return 403 forbidden error
-  if (userId !== global.user_id) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
+  // if (userId !== global.user_id) {
+  //   return res.status(403).json({ error: "Forbidden" });
+  // }
 
   //Find the user in the database using Prisma
   const user = await prisma.user.findUnique({
