@@ -11,14 +11,23 @@ const errorHandler = require("./middleware/error-handler");
 
 const app = express();
 
-const authMiddleware = require("./middleware/auth");
+// const authMiddleware = require("./middleware/auth");
+
+const jwtMiddleware = require("./middleware/jwtMiddleware");
 
 const taskRouter = require("./routes/taskRoutes");
 
 const analyticsRoutes = require("./routes/analyticsRoutes");
 
+const cookieParser = require("cookie-parser");
+
+app.set("trust proxy", 1);
+const helmet = require("helmet");
+const { xss } = require("express-xss-sanitizer");
+const rateLimiter = require("express-rate-limit");
+
 // initialize global.user_id = null
-global.user_id = null;
+// global.user_id = null;
 
 //initialize global.users = [];
 // global.users = [];
@@ -26,17 +35,30 @@ global.user_id = null;
 //initialize global.tasks = [];
 // global.tasks = [];
 
+app.use(
+  rateLimiter({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // limit each IP to 100 requests per windowMs
+  }),
+);
+
+app.use(helmet());
+
 //Parse incoming JSON request bodies
 app.use(express.json());
 
+app.use(cookieParser());
+
+app.use(xss());
+
 //Protect task routes
-app.use("/api/tasks", authMiddleware, taskRouter);
+app.use("/api/tasks", jwtMiddleware, taskRouter);
 
 app.use("/api", timeRouter);
 //mount the user router at /api/users
 app.use("/api/users", userRoutes);
 
-app.use("/api/analytics", authMiddleware, analyticsRoutes);
+app.use("/api/analytics", jwtMiddleware, analyticsRoutes);
 
 app.get("/", (req, res) => {
   res.send("Hello, World!");

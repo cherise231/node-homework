@@ -2,7 +2,7 @@ const express = require("express");
 
 const router = express.Router();
 
-const authMiddleware = require("../middleware/auth");
+const jwtMiddleware = require("../middleware/jwtMiddleware");
 
 //import controller functions
 
@@ -16,7 +16,7 @@ const {
 //set up the routes
 router.post("/register", register);
 router.post("/logon", logon);
-router.post("/logoff", logoff);
-router.get("/:id", authMiddleware, show);
+router.post("/logoff", jwtMiddleware, logoff);
+router.get("/:id", jwtMiddleware, show);
 
 module.exports = router;
