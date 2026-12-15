@@ -75,6 +75,4 @@ describe("register a user ", () => {
     saveRes = await agent.get("/api/tasks");
     expect(saveRes.status).toBe(401);
   });
-  
-  
 });
