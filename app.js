@@ -45,7 +45,8 @@ app.use(
 app.use(helmet());
 
 //Parse incoming JSON request bodies
-app.use(express.json());
+// app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 app.use(cookieParser());
 
