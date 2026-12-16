@@ -1,2 +1,21 @@
 
-https://node-homework-to-do-list1.onrender.com
+Application URL: https://node-homework-to-do-list1.onrender.com
+
+Project: Todo List Application
+
+Features:
+
+User registration and login
+Secure authentication and session handling
+Task creation, reading, updating, and deletion (CRUD)
+Task search and filtering
+Pagination
+Task priority
+Input validation
+Protected API routes
+CSRF protection
+Password security
+Rate limiting
+Helmet security headers
+XSS sanitization
+Automated backend tests (39 passing)
